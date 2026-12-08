@@ -4,8 +4,8 @@ from sensors.sensor import Sensor
 
 
 class ConicPerceptor(Sensor):
-    def __init__(self, world, alpha, axis=np.array([0, 0, -1])):
-        super().__init__(world)
+    def __init__(self, world, alpha, sigma_r=0, axis=np.array([0, 0, -1])):
+        super().__init__(world, sigma_r=sigma_r)
         self.type = "conic_perceptor"
         self.axis = axis
         self.alpha = alpha

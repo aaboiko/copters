@@ -71,6 +71,7 @@ agents_activity_mask = [
 
 has_anchor = config["has_anchor"]
 
+sigma_r = config.get("sigma_r") if config.get("sigma_r") else 0
 camera_fov = np.deg2rad(config["camera_fov"])
 w = config["w"]
 u_max_all = config["u_max_all"]
@@ -131,7 +132,8 @@ if flag_run:
                   has_anchor=has_anchor,
                   restore_prev_run_state=restore_prev_run_state,
                   v_bound=v_bound,
-                  rising_speed_bound=rising_speed_bound)
+                  rising_speed_bound=rising_speed_bound,
+                  sigma_r=sigma_r)
     
     world.run()
 

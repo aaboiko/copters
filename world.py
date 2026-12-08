@@ -26,7 +26,8 @@ class World:
                  has_anchor=False,
                  restore_prev_run_state=False,
                  v_bound=np.inf,
-                 rising_speed_bound=np.inf):
+                 rising_speed_bound=np.inf,
+                 sigma_r=0):
         
         self.scenario_name = scenario_name
         self.logger = logger
@@ -38,6 +39,7 @@ class World:
         self.has_anchor = has_anchor
         self.v_bound = v_bound
         self.rising_speed_bound = rising_speed_bound
+        self.sigma_r = sigma_r
 
         self.external_force_func = external_force_func if external_force_func is not None else lambda x, y, z, t: np.zeros(3)
         self.anchor_motion_func = anchor_motion_func
@@ -120,7 +122,7 @@ class World:
     def create_agents(self):
         return [
             Agent(self,
-                  ConicPerceptor(self, self.camera_fov),
+                  ConicPerceptor(self, self.camera_fov, sigma_r=self.sigma_r),
                   self.create_dynamics(pose, dpose),
                   self.w,
                   id=i,

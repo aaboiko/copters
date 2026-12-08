@@ -67,6 +67,6 @@ class Anchor:
         self.broadcast()
         self.world.logger.log_anchor_state(self)
         self.t += dt
-        print(f"above: {self.agents_above}, is following allowed: {self.is_following_allowed}")
+        #print(f"above: {self.agents_above}, is following allowed: {self.is_following_allowed}")
 
     
