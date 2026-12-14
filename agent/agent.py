@@ -20,12 +20,16 @@ class Agent:
             dx=0,
             dy=0,
             dz=0,
+            roll=0,
+            pitch=0,
             is_active=True,
             is_awake=False, 
             u_max=1.0,
+            max_inclination=10.0,
             v_bound=np.inf,
             rising_speed_bound=np.inf,
-            is_alarmable=True):
+            is_alarmable=True,
+            peer_buffer=None):
         
         self.world = world
         self.sensor = sensor
@@ -41,20 +45,25 @@ class Agent:
 
         self.pose = np.array([x, y, z], dtype="f")
         self.dpose = np.array([dx, dy, dz], dtype="f")
+        self.roll = roll
+        self.pitch = pitch
         self.ddpose = np.zeros(3)
         self.force = np.zeros(3)
 
         self.is_active = is_active
         self.is_awake = is_awake
         self.u_max = u_max
+        self.max_inclination = np.deg2rad(max_inclination)
         self.v_bound = v_bound
         self.rising_speed_bound = rising_speed_bound
         
         self.ordinary_peers = []
         self.anchor_peer = None
+        self.peer_buffer = peer_buffer if peer_buffer else -self.pose
         self.signal_pattern = self.id
         self.is_alarmable = is_alarmable
         self.is_anchor_following_allowed = False
+        self.any_peer_seen = False
 
 
     def deactivate(self):
@@ -110,8 +119,8 @@ class Agent:
         distances_plus = np.where(vec >= 0, vec, np.inf)
         distances_minus = np.abs(np.where(vec < 0, vec, -np.inf))
 
-        #if self.id == 0:
-        #    print(f"plus: {distances_plus}, minus: {distances_minus}")
+        #Сохраняем лучшего соседа в буфер
+        self.peer_buffer = vec
 
         return (distances_plus, distances_minus)
     
@@ -123,8 +132,6 @@ class Agent:
         is_acc_allowed = is_speed_safe or not is_force_along_velocity
         force_flag = float(is_acc_allowed)
 
-        #print(f"v_cur: {v_cur}, is_along: {is_force_along_velocity}, is_safe: {is_speed_safe}, flag: {force_flag}")
-
         return self.u_max * force_flag * force_raw / np.linalg.norm(force_raw) if np.linalg.norm(force_raw) > 0 else \
              np.zeros(3)
 
@@ -134,16 +141,32 @@ class Agent:
         peers = self.ordinary_peers + [self.anchor_peer] if consider_anchor else self.ordinary_peers
 
         if peers:
+            self.any_peer_seen = True
             vecs = np.array([p.tolist() for p in peers])
             ds_plus, ds_minus = self.get_distances_from_vec(vecs)
             gaps = np.array([0, 0, self.w])
             force_raw = -np.sign(self.dpose - xi(self.g_vec(ds_plus, gaps)) + xi(self.g_vec(ds_minus, gaps)))
             v_bound = self.v_bound
         else:
-            force_raw = self.u_max * np.array([0, 0, 1])
-            v_bound = self.rising_speed_bound
+            #Если не видим соседей и до этого ни разу не видели, поднимаемся выше
+            if not self.any_peer_seen:
+                force_raw = self.u_max * np.array([0, 0, 1])
+                v_bound = self.rising_speed_bound
+
+            #Если не видим соседей, вспоминаем соседа из буфера
+            else:
+                ds_plus, ds_minus = self.get_distances_from_vec(self.peer_buffer)
+                gaps = np.array([0, 0, self.w])
+                force_raw = -np.sign(self.dpose - xi(self.g_vec(ds_plus, gaps)) + xi(self.g_vec(ds_minus, gaps)))
+                v_bound = self.v_bound
+
 
         self.force = self.force_bound_wrapper(force_raw, v_bound)
+
+        ux, uy, uz = force_raw
+        self.roll = -self.max_inclination * np.sign(uy)
+        self.pitch = -self.max_inclination * np.sign(ux)
+        self.sensor.update_axis(self.roll, self.pitch)
 
 
     def dynamics_step(self, dt):

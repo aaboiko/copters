@@ -75,6 +75,7 @@ sigma_r = config.get("sigma_r") if config.get("sigma_r") else 0
 camera_fov = np.deg2rad(config["camera_fov"])
 w = config["w"]
 u_max_all = config["u_max_all"]
+max_inclination = config.get("max_inclination") if config.get("max_inclination") else 10.0
 dt = config["dt"]
 n_iters = config["n_iters"]
 v_bound = config["v_bound"]
@@ -133,7 +134,8 @@ if flag_run:
                   restore_prev_run_state=restore_prev_run_state,
                   v_bound=v_bound,
                   rising_speed_bound=rising_speed_bound,
-                  sigma_r=sigma_r)
+                  sigma_r=sigma_r,
+                  max_inclination=max_inclination)
     
     world.run()
 

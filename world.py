@@ -27,7 +27,8 @@ class World:
                  restore_prev_run_state=False,
                  v_bound=np.inf,
                  rising_speed_bound=np.inf,
-                 sigma_r=0):
+                 sigma_r=0,
+                 max_inclination=10.0):
         
         self.scenario_name = scenario_name
         self.logger = logger
@@ -40,6 +41,7 @@ class World:
         self.v_bound = v_bound
         self.rising_speed_bound = rising_speed_bound
         self.sigma_r = sigma_r
+        self.max_inclination = max_inclination
 
         self.external_force_func = external_force_func if external_force_func is not None else lambda x, y, z, t: np.zeros(3)
         self.anchor_motion_func = anchor_motion_func
@@ -79,6 +81,23 @@ class World:
                 for state in last_moment_states_agents
             ]
 
+            self.agents_initial_orientations = [
+                np.array([
+                    state["pose"]["roll"],
+                    state["pose"]["pitch"]
+                ])
+                for state in last_moment_states_agents
+            ]
+
+            self.agents_peer_buffers = [
+                np.array([
+                    state["peer_buffer"]["x"], 
+                    state["peer_buffer"]["y"],
+                    state["peer_buffer"]["z"]
+                ]) 
+                for state in last_moment_states_agents
+            ]
+
             self.agents_activity_mask = [state["is_active"] for state in last_moment_states_agents]
             self.agents_awakeness_mask = [state["is_awake"] for state in last_moment_states_agents]
             self.agents_alarmability_mask = [state["is_alarmable"] for state in last_moment_states_agents]
@@ -99,6 +118,8 @@ class World:
             self.time = 0
             self.agents_initial_poses = agents_initial_poses
             self.agents_initial_velocities = agents_initial_velocities
+            self.agents_initial_orientations = [np.zeros(2) for _ in agents_initial_poses]
+            self.agents_peer_buffers = [None for _ in agents_initial_poses]
 
             self.agents_awakeness_mask = [False if i > 0 else True for i, state in enumerate(agents_initial_poses)]
             self.agents_alarmability_mask = [True for _ in agents_initial_poses]
@@ -130,31 +151,40 @@ class World:
                   x=pose[0],
                   y=pose[1],
                   z=pose[2],
+                  roll=orient[0],
+                  pitch=orient[1],
                   dx=dpose[0],
                   dy=dpose[1],
                   dz=dpose[2],
+
                   is_active=is_active,
                   is_awake=is_awake,
                   u_max=self.u_max_all,
                   is_alarmable=is_alarmable,
                   v_bound=self.v_bound,
-                  rising_speed_bound=self.rising_speed_bound)
+                  rising_speed_bound=self.rising_speed_bound,
+                  max_inclination=self.max_inclination,
+                  peer_buffer=peer_buffer)
 
             for i, (
                 pose, 
+                orient,
                 dpose, 
                 is_active,
                 is_awake,
-                is_alarmable
+                is_alarmable,
+                peer_buffer
             ) 
             
             in enumerate(
                 zip(
                     self.agents_initial_poses, 
+                    self.agents_initial_orientations,
                     self.agents_initial_velocities,
                     self.agents_activity_mask,
                     self.agents_awakeness_mask,
-                    self.agents_alarmability_mask
+                    self.agents_alarmability_mask,
+                    self.agents_peer_buffers
                 )
             )
         ]

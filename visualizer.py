@@ -2,7 +2,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 
-from matplotlib.patches import Circle
+from matplotlib.patches import Circle, Ellipse
 from tqdm import tqdm
 from functools import partial
 
@@ -80,6 +80,70 @@ class Visualizer:
             "xz": self.ax_xz,
             "3d": self.ax_3d
         }
+
+
+    def cone_horizontal_plane_ellipse(self, apex, axis, half_angle_rad, z_plane=0):
+        """
+        Возвращает параметры эллипса (xc, yc, a, b, phi_rad) при пересечении
+        однополостного конуса с горизонтальной плоскостью z = z_plane.
+        """
+        V = np.asarray(apex, dtype=float)
+        u = np.asarray(axis, dtype=float)
+        u = u / np.linalg.norm(u)  # гарантия единичной 
+
+        ux, uy, uz = u
+        h = z_plane - V[2]
+        sin_a = np.sin(half_angle_rad)
+        cos_a = np.cos(half_angle_rad)
+
+        if abs(uz) <= sin_a:
+            raise ValueError("Сечение не является эллипсом (угол наклона слишком велик: получается парабола или гипербола).")
+        if h * uz <= 0:
+            raise ValueError("Плоскость не пересекает конус в направлении вектора оси.")
+
+        K = uz**2 - sin_a**2
+
+        xc = V[0] + (h * ux * uz) / K
+        yc = V[1] + (h * uy * uz) / K
+        a = abs(h) * sin_a * cos_a / K
+        b = abs(h) * sin_a / np.sqrt(K)
+        phi = np.arctan2(uy, ux)
+
+        return xc, yc, a, b, phi
+
+
+    def cone_side_closed_polygon(self, apex, axis, half_angle_rad, z_ground=0.0):
+        """
+        Возвращает замкнутый контур из 4 точек shape (4, 2) в проекции XZ:
+        [левая точка на земле, вершина, правая точка на земле, левая точка на земле].
+        """
+        V = np.asarray(apex, dtype=float)
+        u = np.asarray(axis, dtype=float)
+        u = u / np.linalg.norm(u)
+
+        ux, uy, uz = u
+        h = z_ground - V[2]
+        sin_a = np.sin(half_angle_rad)
+
+        if abs(uz) <= sin_a or h * uz <= 0:
+            raise ValueError("Конус не образует замкнутого пятна контакта с плоскостью земли.")
+
+        horiz_norm = np.hypot(ux, uz)
+        theta_axis = np.arctan2(uz, ux)
+        alpha_eff = np.arcsin(sin_a / horiz_norm)
+
+        x_contacts = [
+            V[0] + h / np.tan(theta_axis - alpha_eff),
+            V[0] + h / np.tan(theta_axis + alpha_eff),
+        ]
+        x_left, x_right = sorted(x_contacts)
+
+        return np.array([
+            [x_left, z_ground],   # 1. Левая точка касания земли
+            [V[0], V[2]],         # 2. Вершина конуса
+            [x_right, z_ground],  # 3. Правая точка касания земли
+            [x_left, z_ground],   # 4. Возврат в левую точку (замыкание контура)
+        ])
 
 
     def sync_with_database(self):
@@ -178,22 +242,37 @@ class Visualizer:
         plot_anchor_funcs_dict[axes](anchor_pose)
 
 
+    def get_cone_axis(self, roll, pitch):
+        x = np.sin(pitch) * np.cos(roll)
+        y = np.sin(roll)
+        z = -np.cos(pitch) * np.cos(roll)
+
+        return np.array([x, y, z])
+
+
     def plot_agent_xy(self,
                       pose,
+                      orient,
                       agent_id,
                       is_awake,
                       show_agent_id=False):
         
         agent_x, agent_y, agent_z = pose
+        roll, pitch = orient
 
         self.ax_xy.scatter(agent_x, 
                             agent_y, 
                             s=self.s_point*2, 
                             color="green" if is_awake else "blue")
         
-        R_vis = agent_z * np.tan(self.camera_fov / 2)
+        '''R_vis = agent_z * np.tan(self.camera_fov / 2)
         circle = Circle(xy=(agent_x, agent_y), radius=R_vis, color="grey", alpha=self.circle_alpha)
-        self.ax_xy.add_artist(circle)
+        self.ax_xy.add_artist(circle)'''
+
+        axis = self.get_cone_axis(roll, pitch)
+        xc, yc, a, b, phi = self.cone_horizontal_plane_ellipse(pose, axis, self.camera_fov / 2)
+        ellipse = Ellipse(xy=(xc, yc), width=2*a, height=2*b, angle=np.rad2deg(phi))
+        self.ax_xy.add_artist(ellipse)
 
         if show_agent_id:
             self.ax_xy.text(agent_x - 0.04, agent_y - 0.04, f"{agent_id}", fontsize=self.labels_fontsize, ha="center")
@@ -201,20 +280,22 @@ class Visualizer:
 
     def plot_agent_xz(self,
                       pose,
+                      orient,
                       agent_id,
                       is_awake,
                       show_agent_id=False):
         
         agent_x, agent_y, agent_z = pose
+        roll, pitch = orient
 
         self.ax_xz.scatter(agent_x, 
                             agent_z, 
                             s=self.s_point*2, 
                             color="green" if is_awake else "blue")
         
-        R_vis = agent_z * np.tan(self.camera_fov / 2)
+        #R_vis = agent_z * np.tan(self.camera_fov / 2)
 
-        poly_xs = [
+        '''poly_xs = [
             agent_x - R_vis,
             agent_x,
             agent_x + R_vis
@@ -224,9 +305,11 @@ class Visualizer:
             self.z_min,
             agent_z,
             self.z_min
-        ]
+        ]'''
 
-        self.ax_xz.fill(poly_xs, poly_zs, color='grey', edgecolor='grey', alpha=self.circle_alpha)
+        axis = self.get_cone_axis(roll, pitch)
+        poly = self.cone_side_closed_polygon(pose, axis, self.camera_fov / 2)
+        self.ax_xz.fill(poly[:,0], poly[:,1], color='grey', edgecolor='grey', alpha=self.circle_alpha)
 
         if show_agent_id:
             self.ax_xz.text(agent_x - 0.04, agent_z - 0.04, f"{agent_id}", fontsize=self.labels_fontsize, ha="center")
@@ -234,6 +317,7 @@ class Visualizer:
 
     def plot_agent_3d(self,
                       pose,
+                      orient,
                       agent_id,
                       is_awake,
                       show_agent_id=False):
@@ -249,6 +333,7 @@ class Visualizer:
 
     def plot_agent(self,
                    pose,
+                   orient,
                    agent_id,
                    is_awake,
                    show_agent_id=False,
@@ -260,7 +345,7 @@ class Visualizer:
             "3d": self.plot_agent_3d
         }
 
-        plot_agents_funcs_dict[axes](pose, agent_id, is_awake, show_agent_id=show_agent_id)
+        plot_agents_funcs_dict[axes](pose, orient, agent_id, is_awake, show_agent_id=show_agent_id)
 
 
     def clear_scene(self, axes="xy"):
@@ -295,8 +380,14 @@ class Visualizer:
                     agent["pose"]["y"],
                     agent["pose"]["z"]
                 ]) if json_agents else agent.pose
+
+                orient = np.array([
+                    agent["pose"]["roll"],
+                    agent["pose"]["pitch"]
+                ]) if json_agents else np.array([agent.roll, agent.pitch])
                 
                 self.plot_agent(pose,
+                                orient,
                                 agent_id,
                                 is_awake,
                                 show_agent_id=show_agents_ids,

@@ -104,7 +104,9 @@ class Logger:
             "pose": {
                 "x": float(agent.pose[0]),
                 "y": float(agent.pose[1]),
-                "z": float(agent.pose[2])
+                "z": float(agent.pose[2]),
+                "roll": float(agent.roll),
+                "pitch": float(agent.pitch)
             },
 
             "dpose": {
@@ -127,7 +129,13 @@ class Logger:
 
             "is_active": agent.is_active,
             "is_awake": agent.is_awake,
-            "is_alarmable": agent.is_alarmable
+            "is_alarmable": agent.is_alarmable,
+
+            "peer_buffer": {
+                "x": float(agent.peer_buffer[0]),
+                "y": float(agent.peer_buffer[1]),
+                "z": float(agent.peer_buffer[2])
+            }
         }
     
 
@@ -273,8 +281,6 @@ class Logger:
             
             for i in range(n_agents)
         ]
-
-        #print(df_agents[2])
 
         return [json.loads(df.values[0]) for df in df_agents]
     

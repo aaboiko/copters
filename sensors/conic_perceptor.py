@@ -11,6 +11,14 @@ class ConicPerceptor(Sensor):
         self.alpha = alpha
 
 
+    def update_axis(self, roll, pitch):
+        x = np.sin(pitch) * np.cos(roll)
+        y = np.sin(roll)
+        z = -np.cos(pitch) * np.cos(roll)
+
+        self.axis = np.array([x, y, z])
+
+
     def check_point_inside_cone(self, point, x0, axis, alpha):
         axis_norm = np.linalg.norm(axis)
         vec_to_point = point - x0
