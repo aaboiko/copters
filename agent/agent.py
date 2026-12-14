@@ -59,7 +59,7 @@ class Agent:
         
         self.ordinary_peers = []
         self.anchor_peer = None
-        self.peer_buffer = peer_buffer if peer_buffer else -self.pose
+        self.peer_buffer = peer_buffer 
         self.signal_pattern = self.id
         self.is_alarmable = is_alarmable
         self.is_anchor_following_allowed = False
@@ -141,7 +141,6 @@ class Agent:
         peers = self.ordinary_peers + [self.anchor_peer] if consider_anchor else self.ordinary_peers
 
         if peers:
-            self.any_peer_seen = True
             vecs = np.array([p.tolist() for p in peers])
             ds_plus, ds_minus = self.get_distances_from_vec(vecs)
             gaps = np.array([0, 0, self.w])
@@ -149,7 +148,7 @@ class Agent:
             v_bound = self.v_bound
         else:
             #Если не видим соседей и до этого ни разу не видели, поднимаемся выше
-            if not self.any_peer_seen:
+            if self.peer_buffer is None:
                 force_raw = self.u_max * np.array([0, 0, 1])
                 v_bound = self.rising_speed_bound
 
